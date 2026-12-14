@@ -1,0 +1,21 @@
+# Settings for the integration tests (*IT). They run against their own database, which is wiped and
+# rebuilt from the Flyway migrations at the start of every run: never point this at real data.
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/treasuryflow_test?createDatabaseIfNotExist=true&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false}
+  flyway:
+    clean-disabled: false
+
+app:
+  security:
+    jwt:
+      secret: integration-tests-only-signing-key-0123456789
+  payments:
+    recovery:
+      # The recovery job is unit-tested; here it would only race the tests.
+      interval: 1h
+  bank-simulator:
+    # The bank always accepts, quickly, so the flow tests are deterministic.
+    failure-rate: 0.0
+    min-delay: 0ms
+    max-delay: 50ms

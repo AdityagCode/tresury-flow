@@ -33,7 +33,7 @@ mvn spring-boot:run
 ```
 
 On first start, the `treasuryflow` database is created and Flyway applies
-`V1__init_schema.sql` and `V2__seed_data.sql`.
+the migrations in `db/migration` (schema, demo data, and a fix-up for funds reserved before Phase 6).
 
 | Variable      | Default                                       |
 |---------------|-----------------------------------------------|
@@ -161,6 +161,25 @@ Every demo user's password is `Password@123`.
 
 Seeded data also includes three bank accounts (HDFC, ICICI, SBI), five vendors (one blocklisted)
 and four risk rules (insufficient balance, daily limit, blocklist: BLOCK; duplicate: FLAG).
+
+## Tests
+
+From the `backend` folder:
+
+```powershell
+mvn test     # unit tests only; no database needed
+mvn verify   # unit tests, then the integration tests against MySQL
+```
+
+- **Unit tests** (`*Test`, about 210) cover the state machine, every risk rule, the approval rules,
+  fund reservation, the bank processor and the recovery job, with the database mocked.
+- **Integration tests** (`*IT`) drive the real application over HTTP with MockMvc against a
+  separate MySQL database, `treasuryflow_test`, using the same `DB_*` settings (override the
+  whole URL with `TEST_DB_URL`). They cover sign-in, token refresh and lockout, the full payment
+  flow through to the bank, risk blocks and flags, and the 403 cases: an employee or finance
+  manager approving, approving above the limit, and approving a request you raised.
+- The test database is **wiped and rebuilt** from the migrations at the start of every run. The
+  tests refuse to start if the database name does not end in `_test`, so they cannot touch real data.
 
 ## Project structure
 
