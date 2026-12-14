@@ -8,13 +8,14 @@ bank processes the payment asynchronously. Every step is recorded in an audit tr
 
 - Java 21, Spring Boot 3.5, Spring Security (JWT), Spring Data JPA
 - MySQL 8.0.16+ with Flyway migrations
-- React + Vite + TypeScript (frontend, coming in a later phase)
+- React 19 + Vite + TypeScript, TanStack Query, React Hook Form + Zod, Tailwind CSS
 
 ## Prerequisites
 
 - JDK 21 or newer, with `JAVA_HOME` pointing at the JDK folder (not its `bin` folder)
 - Maven 3.9+
 - MySQL 8.0.16+ running locally
+- Node.js 20+ (for the frontend)
 
 ## Running the backend
 
@@ -44,9 +45,28 @@ On first start, the `treasuryflow` database is created and Flyway applies
 | `SERVER_PORT` | `8080`                                        |
 | `JWT_SECRET`  | empty: a random key per start (dev only); use 32+ characters elsewhere |
 | `COOKIE_SECURE` | `false`; set `true` behind HTTPS            |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173`              |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5180`              |
 | `BUSINESS_TIME_ZONE` | `Asia/Kolkata`; daily limits reset at midnight here |
 | `BANK_FAILURE_RATE` | `0.1`; share of payments the simulated bank rejects (0 to 1) |
+
+## Running the frontend
+
+Start the backend first, then:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5180 and sign in with one of the demo logins below. The dev server
+forwards `/api` to the backend on port 8080, so the browser sees a single origin.
+
+- The access token is kept in memory only; the refresh token is an httpOnly cookie, so a
+  page reload restores the session without signing in again.
+- Each role gets its own pages: Employees raise and track payments, the Finance Manager
+  works the review queue, Approvers the approval queue, and the Admin manages risk rules.
+- Buttons appear only for actions the user may take, but the backend checks every request.
 
 ## Authentication
 
@@ -151,4 +171,14 @@ backend/src/main/java/com/treasuryflow/
 ├── repository/  entity/  enums/  dto/ (request/, response/)  mapper/
 └── event/  exception/  util/
 backend/src/main/resources/db/migration/   Flyway scripts
+```
+
+```
+frontend/src/
+├── api/         axios client (token refresh), endpoints, types
+├── auth/        AuthContext, ProtectedRoute, role settings
+├── components/  StatusBadge, RiskCheckList, StatusTimeline, ReasonDialog, ui
+├── layouts/     AppLayout with the role-based sidebar
+├── pages/       Login, Dashboard, Transactions, AuditLog, payments/, admin/
+└── utils/       money and date formatting, error messages
 ```
