@@ -59,6 +59,23 @@ On first start, the `treasuryflow` database is created and Flyway applies
 Send the access token as `Authorization: Bearer <token>`. Five wrong passwords lock an
 account for 15 minutes.
 
+## Payments
+
+| Method | Path | Who | Notes |
+|--------|------|-----|-------|
+| POST | `/api/payments` | Employee | header `Idempotency-Key` (8–64 chars, a UUID works); 201 new, 200 replay, 422 key reused with different details |
+| GET  | `/api/payments` | all, scoped | `?status=&vendorId=&from=&to=&page=&size=&sort=` |
+| GET  | `/api/payments/{id}` | all, scoped | includes the status timeline |
+| POST | `/api/payments/{id}/cancel` | Employee (owner) | only while `PENDING_REVIEW` |
+| POST | `/api/payments/{id}/review` | Finance Manager | `{decision: FORWARD \| REJECT, remarks}`; remarks required to reject |
+| POST | `/api/payments/{id}/approve` | Approver | not own or reviewed request; amount within approval limit |
+| POST | `/api/payments/{id}/reject` | Approver | `{reason}` required |
+| GET  | `/api/vendors` | all | |
+| GET  | `/api/accounts` | all | balances only for Admin and Finance Manager |
+
+Visibility: employees see their own requests; approvers see requests awaiting approval and
+any they acted on; Admin and Finance Manager see all. Anything else answers 404.
+
 ## Demo logins
 
 Every demo user's password is `Password@123`.

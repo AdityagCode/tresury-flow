@@ -57,7 +57,7 @@ class PaymentStateMachineTest {
         Vendor vendor = Vendor.create("XYZ Software", "912010012345678", "UTIB0000123");
         BankAccount account = BankAccount.open("Operating", "HDFC Bank", "50100012345678", "INR",
                 new BigDecimal("2500000.00"), new BigDecimal("1000000.00"));
-        payment = PaymentRequest.create("PAY-2026-000001", vendor, account,
+        payment = PaymentRequest.create(vendor, account,
                 new BigDecimal("200000.00"), "Software subscription", employee, "key-1");
     }
 

@@ -1,7 +1,10 @@
 package com.treasuryflow.support;
 
 import com.treasuryflow.config.SecurityProperties;
+import com.treasuryflow.entity.BankAccount;
+import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.entity.User;
+import com.treasuryflow.entity.Vendor;
 import com.treasuryflow.enums.Role;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -33,11 +36,36 @@ public final class TestData {
                 new SecurityProperties.Cors(List.of("http://localhost:5173")));
     }
 
-    /** A user with an id, as if loaded from the database. */
+    /** A user with an id, as if loaded from the database. Approvers get a ₹1,00,000 limit. */
     public static User user(long id, Role role, String passwordHash) {
         BigDecimal limit = role == Role.APPROVER ? new BigDecimal("100000.00") : null;
-        User user = User.create("User " + id, "user" + id + "@treasuryflow.test", passwordHash, role, limit);
+        return user(id, role, passwordHash, limit);
+    }
+
+    public static User user(long id, Role role, String passwordHash, BigDecimal approvalLimit) {
+        User user = User.create("User " + id, "user" + id + "@treasuryflow.test", passwordHash, role, approvalLimit);
         ReflectionTestUtils.setField(user, "id", id);
         return user;
+    }
+
+    public static Vendor vendor(long id) {
+        Vendor vendor = Vendor.create("Vendor " + id, "9120100" + id, "UTIB0000123");
+        ReflectionTestUtils.setField(vendor, "id", id);
+        return vendor;
+    }
+
+    public static BankAccount account(long id) {
+        BankAccount account = BankAccount.open("Account " + id, "HDFC Bank", "5010001234" + id, "INR",
+                new BigDecimal("2500000.00"), new BigDecimal("1000000.00"));
+        ReflectionTestUtils.setField(account, "id", id);
+        return account;
+    }
+
+    /** A saved payment in PENDING_REVIEW, as if loaded from the database. */
+    public static PaymentRequest payment(long id, User createdBy, String amount) {
+        PaymentRequest payment = PaymentRequest.create(vendor(4L), account(1L), new BigDecimal(amount),
+                "Software subscription", createdBy, "idem-key-" + id);
+        ReflectionTestUtils.setField(payment, "id", id);
+        return payment;
     }
 }

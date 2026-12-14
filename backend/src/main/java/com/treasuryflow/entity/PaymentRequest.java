@@ -2,6 +2,7 @@ package com.treasuryflow.entity;
 
 import com.treasuryflow.enums.PaymentStatus;
 import com.treasuryflow.exception.InvalidStatusTransitionException;
+import com.treasuryflow.util.ReferenceNumbers;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -17,7 +18,6 @@ import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -67,17 +67,14 @@ public class PaymentRequest {
     @JoinColumn(name = "created_by", nullable = false, updatable = false)
     private User createdBy;
 
-    @Setter
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reviewed_by")
     private User reviewedBy;
 
-    @Setter
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "approved_by")
     private User approvedBy;
 
-    @Setter
     @Column(name = "rejection_reason", length = 255)
     private String rejectionReason;
 
@@ -96,11 +93,14 @@ public class PaymentRequest {
     @Column(nullable = false)
     private Long version;
 
-    public static PaymentRequest create(String referenceNo, Vendor vendor, BankAccount sourceAccount,
-                                        BigDecimal amount, String purpose, User createdBy,
-                                        String idempotencyKey) {
+    /**
+     * A new request in {@code PENDING_REVIEW}. It gets a placeholder reference until it has an id;
+     * call {@link #assignReferenceNo(String)} right after saving it.
+     */
+    public static PaymentRequest create(Vendor vendor, BankAccount sourceAccount, BigDecimal amount,
+                                        String purpose, User createdBy, String idempotencyKey) {
         PaymentRequest payment = new PaymentRequest();
-        payment.referenceNo = referenceNo;
+        payment.referenceNo = ReferenceNumbers.placeholder();
         payment.vendor = vendor;
         payment.sourceAccount = sourceAccount;
         payment.amount = amount;
@@ -124,6 +124,34 @@ public class PaymentRequest {
         PaymentStatus previous = status;
         status = target;
         return previous;
+    }
+
+    /** Replaces the placeholder reference once. A real reference never changes. */
+    public void assignReferenceNo(String finalReferenceNo) {
+        if (!ReferenceNumbers.isPlaceholder(referenceNo)) {
+            throw new IllegalStateException("Payment " + id + " already has reference " + referenceNo);
+        }
+        referenceNo = finalReferenceNo;
+    }
+
+    public void recordReviewer(User reviewer) {
+        reviewedBy = reviewer;
+    }
+
+    public void recordApprover(User approver) {
+        approvedBy = approver;
+    }
+
+    public void recordRejectionReason(String reason) {
+        rejectionReason = reason;
+    }
+
+    /** True when the request has the same details, for comparing a retried create. */
+    public boolean hasSameDetails(Long vendorId, Long sourceAccountId, BigDecimal otherAmount, String otherPurpose) {
+        return vendor.getId().equals(vendorId)
+                && sourceAccount.getId().equals(sourceAccountId)
+                && amount.compareTo(otherAmount) == 0
+                && purpose.equals(otherPurpose);
     }
 
     public boolean isCreatedBy(Long userId) {

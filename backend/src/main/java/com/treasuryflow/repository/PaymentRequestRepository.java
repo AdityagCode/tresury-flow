@@ -4,7 +4,10 @@ import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.enums.PaymentStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,13 +16,15 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Optional;
 
-public interface PaymentRequestRepository extends JpaRepository<PaymentRequest, Long> {
+public interface PaymentRequestRepository
+        extends JpaRepository<PaymentRequest, Long>, JpaSpecificationExecutor<PaymentRequest> {
+
+    /** Loads the related rows a list shows in the same query, avoiding one query per payment. */
+    @Override
+    @EntityGraph(attributePaths = {"vendor", "sourceAccount", "createdBy"})
+    Page<PaymentRequest> findAll(Specification<PaymentRequest> spec, Pageable pageable);
 
     Optional<PaymentRequest> findByCreatedByIdAndIdempotencyKey(Long createdById, String idempotencyKey);
-
-    Page<PaymentRequest> findByCreatedById(Long createdById, Pageable pageable);
-
-    Page<PaymentRequest> findByStatus(PaymentStatus status, Pageable pageable);
 
     /** Used by the duplicate risk rule: same vendor and amount since a point in time. */
     @Query("""
