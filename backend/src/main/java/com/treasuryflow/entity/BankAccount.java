@@ -1,5 +1,6 @@
 package com.treasuryflow.entity;
 
+import com.treasuryflow.exception.InsufficientFundsException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -86,5 +87,50 @@ public class BankAccount {
 
     public BigDecimal getAvailableBalance() {
         return balance.subtract(reservedAmount);
+    }
+
+    /**
+     * Sets {@code amount} aside for an approved payment, so no other payment can spend it.
+     *
+     * @throws InsufficientFundsException if the available balance is smaller than the amount
+     */
+    public void reserve(BigDecimal amount) {
+        requirePositive(amount);
+        if (getAvailableBalance().compareTo(amount) < 0) {
+            throw new InsufficientFundsException(accountName, getAvailableBalance(), amount);
+        }
+        reservedAmount = reservedAmount.add(amount);
+    }
+
+    /** Gives back a reservation, for example when the bank rejects the payment. */
+    public void releaseReservation(BigDecimal amount) {
+        requireReserved(amount);
+        reservedAmount = reservedAmount.subtract(amount);
+    }
+
+    /**
+     * Takes a reserved amount out of the account once the bank has paid it.
+     *
+     * @return the balance after the debit
+     */
+    public BigDecimal debitReserved(BigDecimal amount) {
+        requireReserved(amount);
+        reservedAmount = reservedAmount.subtract(amount);
+        balance = balance.subtract(amount);
+        return balance;
+    }
+
+    private void requireReserved(BigDecimal amount) {
+        requirePositive(amount);
+        if (reservedAmount.compareTo(amount) < 0) {
+            throw new IllegalStateException("Account %d has only %s reserved, cannot settle %s"
+                    .formatted(id, reservedAmount.toPlainString(), amount.toPlainString()));
+        }
+    }
+
+    private static void requirePositive(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be positive");
+        }
     }
 }

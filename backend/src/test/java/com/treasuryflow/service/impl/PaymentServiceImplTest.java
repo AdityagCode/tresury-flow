@@ -29,6 +29,7 @@ import com.treasuryflow.mapper.PaymentMapper;
 import com.treasuryflow.repository.BankAccountRepository;
 import com.treasuryflow.repository.PaymentRequestRepository;
 import com.treasuryflow.repository.PaymentStatusHistoryRepository;
+import com.treasuryflow.repository.PaymentTransactionRepository;
 import com.treasuryflow.repository.UserRepository;
 import com.treasuryflow.repository.VendorRepository;
 import com.treasuryflow.security.AuthenticatedUser;
@@ -84,6 +85,8 @@ class PaymentServiceImplTest {
     @Mock
     private RiskCheckResultRepository riskResultRepository;
     @Mock
+    private PaymentTransactionRepository transactionRepository;
+    @Mock
     private RiskEngine riskEngine;
     @Mock
     private AuditService auditService;
@@ -98,6 +101,7 @@ class PaymentServiceImplTest {
     void setUp() {
         PaymentMapper mapper = new PaymentMapper();
         PaymentLookup lookup = new PaymentLookup(paymentRepository, historyRepository, riskResultRepository,
+                transactionRepository,
                 userRepository, mapper);
         paymentService = new PaymentServiceImpl(paymentRepository, vendorRepository, bankAccountRepository,
                 riskResultRepository, new PaymentStateMachine(historyRepository), riskEngine, lookup, mapper,

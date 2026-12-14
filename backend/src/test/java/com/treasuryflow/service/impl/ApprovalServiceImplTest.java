@@ -8,11 +8,14 @@ import com.treasuryflow.entity.User;
 import com.treasuryflow.enums.PaymentStatus;
 import com.treasuryflow.enums.Role;
 import com.treasuryflow.exception.ConflictException;
+import com.treasuryflow.event.PaymentApprovedEvent;
 import com.treasuryflow.exception.ForbiddenOperationException;
+import com.treasuryflow.exception.InsufficientFundsException;
 import com.treasuryflow.exception.ResourceNotFoundException;
 import com.treasuryflow.mapper.PaymentMapper;
 import com.treasuryflow.repository.PaymentRequestRepository;
 import com.treasuryflow.repository.PaymentStatusHistoryRepository;
+import com.treasuryflow.repository.PaymentTransactionRepository;
 import com.treasuryflow.repository.RiskCheckResultRepository;
 import com.treasuryflow.repository.UserRepository;
 import com.treasuryflow.security.AuthenticatedUser;
@@ -20,6 +23,7 @@ import com.treasuryflow.service.AuditService;
 import com.treasuryflow.statemachine.PaymentStateMachine;
 import com.treasuryflow.support.TestData;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -55,7 +59,11 @@ class ApprovalServiceImplTest {
     @Mock
     private RiskCheckResultRepository riskResultRepository;
     @Mock
+    private PaymentTransactionRepository transactionRepository;
+    @Mock
     private AuditService auditService;
+    @Mock
+    private ApplicationEventPublisher events;
 
     private ApprovalServiceImpl approvalService;
 
@@ -68,9 +76,8 @@ class ApprovalServiceImplTest {
     void setUp() {
         PaymentStateMachine stateMachine = new PaymentStateMachine(historyRepository);
         PaymentLookup lookup = new PaymentLookup(paymentRepository, historyRepository, riskResultRepository,
-                userRepository,
-                new PaymentMapper());
-        approvalService = new ApprovalServiceImpl(stateMachine, lookup, auditService);
+                transactionRepository, userRepository, new PaymentMapper());
+        approvalService = new ApprovalServiceImpl(stateMachine, lookup, auditService, events);
 
         when(historyRepository.findByPaymentIdOrderByChangedAtAscIdAsc(any())).thenReturn(List.of());
         for (User user : List.of(employee, financeManager, lowApprover, highApprover)) {
@@ -88,6 +95,44 @@ class ApprovalServiceImplTest {
         assertThat(result.status()).isEqualTo(PaymentStatus.APPROVED);
         assertThat(payment.getApprovedBy()).isSameAs(highApprover);
         verify(auditService).record(any());
+    }
+
+    @Test
+    void approvalReservesTheFundsAndStartsProcessing() {
+        PaymentRequest payment = awaitingApproval("200000.00");
+
+        approvalService.approve(payment.getId(), ApprovePaymentRequest.empty(), principal(highApprover));
+
+        assertThat(payment.getSourceAccount().getReservedAmount()).isEqualByComparingTo("200000.00");
+        assertThat(payment.getSourceAccount().getAvailableBalance()).isEqualByComparingTo("2300000.00");
+        verify(events).publishEvent(new PaymentApprovedEvent(payment.getId()));
+    }
+
+    @Test
+    void approvalIsRefusedWhenTheBalanceNoLongerCoversThePayment() {
+        PaymentRequest payment = awaitingApproval("200000.00");
+        payment.getSourceAccount().reserve(new BigDecimal("2400000.00")); // other approved payments
+
+        assertThatThrownBy(() -> approvalService.approve(payment.getId(), ApprovePaymentRequest.empty(),
+                principal(highApprover)))
+                .isInstanceOf(InsufficientFundsException.class)
+                .hasMessage("Available balance 1,00,000.00 in Account 1 is less than 2,00,000.00");
+
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PENDING_APPROVAL);
+        assertThat(payment.getSourceAccount().getReservedAmount()).isEqualByComparingTo("2400000.00");
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void refusedApprovalReservesNothing() {
+        PaymentRequest payment = awaitingApproval("200000.00");
+
+        assertThatThrownBy(() -> approvalService.approve(payment.getId(), ApprovePaymentRequest.empty(),
+                principal(lowApprover)))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        assertThat(payment.getSourceAccount().getReservedAmount()).isZero();
+        verify(events, never()).publishEvent(any());
     }
 
     @Test

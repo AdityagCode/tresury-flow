@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRequestRepository
@@ -25,6 +26,11 @@ public interface PaymentRequestRepository
     Page<PaymentRequest> findAll(Specification<PaymentRequest> spec, Pageable pageable);
 
     Optional<PaymentRequest> findByCreatedByIdAndIdempotencyKey(Long createdById, String idempotencyKey);
+
+    /** Used by the recovery job: payments in the given statuses that have not changed since {@code cutoff}. */
+    @Query("select p.id from PaymentRequest p where p.status in :statuses and p.updatedAt < :cutoff order by p.id")
+    List<Long> findIdsInStatusesNotUpdatedSince(@Param("statuses") Collection<PaymentStatus> statuses,
+                                                @Param("cutoff") LocalDateTime cutoff);
 
     /** Used by the duplicate risk rule: same vendor and amount, in one of the given statuses, since a time. */
     @Query("""

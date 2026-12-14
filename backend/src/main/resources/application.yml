@@ -50,3 +50,19 @@ app:
   business:
     # Daily limits reset at midnight in this zone. Timestamps are still stored in UTC.
     time-zone: ${BUSINESS_TIME_ZONE:Asia/Kolkata}
+
+  payments:
+    processing:
+      # Threads that send approved payments to the bank.
+      threads: 4
+    recovery:
+      # How often to look for payments whose processing never finished (for example after a restart).
+      interval: 30s
+      # A payment counts as stuck once it has sat in APPROVED or PROCESSING this long.
+      stuck-after: 2m
+
+  bank-simulator:
+    # Share of payments the simulated bank rejects, from 0.0 to 1.0.
+    failure-rate: ${BANK_FAILURE_RATE:0.1}
+    min-delay: 1s
+    max-delay: 3s

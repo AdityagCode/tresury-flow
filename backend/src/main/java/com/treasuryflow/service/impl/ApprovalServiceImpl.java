@@ -8,12 +8,14 @@ import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.entity.User;
 import com.treasuryflow.enums.AuditAction;
 import com.treasuryflow.enums.PaymentStatus;
+import com.treasuryflow.event.PaymentApprovedEvent;
 import com.treasuryflow.exception.ForbiddenOperationException;
 import com.treasuryflow.security.AuthenticatedUser;
 import com.treasuryflow.service.ApprovalService;
 import com.treasuryflow.service.AuditService;
 import com.treasuryflow.statemachine.PaymentStateMachine;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +32,7 @@ public class ApprovalServiceImpl implements ApprovalService {
     private final PaymentStateMachine stateMachine;
     private final PaymentLookup lookup;
     private final AuditService auditService;
+    private final ApplicationEventPublisher events;
 
     @Override
     @Transactional
@@ -40,6 +43,8 @@ public class ApprovalServiceImpl implements ApprovalService {
         ensureNotInvolved(payment, actor);
         ensureWithinApprovalLimit(payment, actor);
 
+        // Throws if the balance no longer covers it; the whole approval then rolls back.
+        payment.getSourceAccount().reserve(payment.getAmount());
         payment.recordApprover(actor);
         String remarks = request.remarks() == null || request.remarks().isBlank()
                 ? APPROVED_REMARKS
@@ -47,6 +52,7 @@ public class ApprovalServiceImpl implements ApprovalService {
         stateMachine.transition(payment, PaymentStatus.APPROVED, actor, remarks);
         auditService.record(AuditEvent.forPayment(AuditAction.PAYMENT_APPROVED, actor.getId(), payment.getId(),
                 Map.of("amount", payment.getAmount(), "approvalLimit", actor.getApprovalLimit())));
+        events.publishEvent(new PaymentApprovedEvent(payment.getId()));
         return lookup.toDetail(payment);
     }
 

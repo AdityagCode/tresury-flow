@@ -46,6 +46,7 @@ On first start, the `treasuryflow` database is created and Flyway applies
 | `COOKIE_SECURE` | `false`; set `true` behind HTTPS            |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173`              |
 | `BUSINESS_TIME_ZONE` | `Asia/Kolkata`; daily limits reset at midnight here |
+| `BANK_FAILURE_RATE` | `0.1`; share of payments the simulated bank rejects (0 to 1) |
 
 ## Authentication
 
@@ -66,10 +67,10 @@ account for 15 minutes.
 |--------|------|-----|-------|
 | POST | `/api/payments` | Employee | header `Idempotency-Key` (8–64 chars, a UUID works); 201 new, 200 replay, 422 key reused with different details |
 | GET  | `/api/payments` | all, scoped | `?status=&vendorId=&from=&to=&page=&size=&sort=` |
-| GET  | `/api/payments/{id}` | all, scoped | includes the risk check results and the status timeline |
+| GET  | `/api/payments/{id}` | all, scoped | includes the risk check results, the bank result and the status timeline |
 | POST | `/api/payments/{id}/cancel` | Employee (owner) | only while `PENDING_REVIEW` |
 | POST | `/api/payments/{id}/review` | Finance Manager | `{decision: FORWARD \| REJECT, remarks}`; remarks required to reject |
-| POST | `/api/payments/{id}/approve` | Approver | not own or reviewed request; amount within approval limit |
+| POST | `/api/payments/{id}/approve` | Approver | not own or reviewed request; amount within approval limit; reserves the funds (422 if the balance no longer covers it) |
 | POST | `/api/payments/{id}/reject` | Approver | `{reason}` required |
 | GET  | `/api/vendors` | all | |
 | GET  | `/api/accounts` | all | balances only for Admin and Finance Manager |
@@ -96,6 +97,23 @@ result is stored with it, shown on the detail, and the list marks it `flagged`.
 |--------|------|-----|-------|
 | GET   | `/api/admin/risk-rules` | Admin | |
 | PATCH | `/api/admin/risk-rules/{id}` | Admin | any of `{enabled, action, params}`; params are checked by the rule |
+
+## Payment processing
+
+Approving a payment reserves its amount on the source account, so the available balance
+(balance minus reserved funds) drops at once and no other payment can spend it. Once the
+approval commits, a background thread sends the payment to the bank:
+
+```
+APPROVED -> PROCESSING -> COMPLETED   balance debited, reservation cleared
+                       -> FAILED      reservation released, balance unchanged
+```
+
+The bank is a simulator behind the `BankGateway` interface: it takes 1–3 seconds and rejects
+about 10% of payments with a realistic reason. Each result is stored in `transactions` with
+the bank reference. Every 30 seconds a recovery job retries payments left in `APPROVED` or
+`PROCESSING` for more than 2 minutes (for example after a restart); processing is idempotent,
+so a retry never pays twice.
 
 ## Demo logins
 

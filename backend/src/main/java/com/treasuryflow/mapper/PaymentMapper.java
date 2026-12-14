@@ -1,5 +1,6 @@
 package com.treasuryflow.mapper;
 
+import com.treasuryflow.dto.response.BankTransactionResponse;
 import com.treasuryflow.dto.response.NamedRef;
 import com.treasuryflow.dto.response.PaymentDetailResponse;
 import com.treasuryflow.dto.response.PaymentSummaryResponse;
@@ -8,6 +9,7 @@ import com.treasuryflow.dto.response.StatusHistoryResponse;
 import com.treasuryflow.entity.BankAccount;
 import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.entity.PaymentStatusHistory;
+import com.treasuryflow.entity.PaymentTransaction;
 import com.treasuryflow.entity.RiskCheckResult;
 import com.treasuryflow.entity.User;
 import com.treasuryflow.entity.Vendor;
@@ -35,6 +37,7 @@ public class PaymentMapper {
     }
 
     public PaymentDetailResponse toDetail(PaymentRequest payment, List<RiskCheckResult> riskResults,
+                                          List<PaymentTransaction> transactions,
                                           List<PaymentStatusHistory> history) {
         return new PaymentDetailResponse(
                 payment.getId(),
@@ -52,7 +55,13 @@ public class PaymentMapper {
                 toInstant(payment.getCreatedAt()),
                 toInstant(payment.getUpdatedAt()),
                 riskResults.stream().map(this::toRiskCheck).toList(),
+                transactions.stream().map(this::toBankTransaction).toList(),
                 history.stream().map(this::toHistory).toList());
+    }
+
+    private BankTransactionResponse toBankTransaction(PaymentTransaction transaction) {
+        return new BankTransactionResponse(transaction.getStatus(), transaction.getBankRef(),
+                transaction.getFailureReason(), toInstant(transaction.getProcessedAt()));
     }
 
     private RiskCheckResponse toRiskCheck(RiskCheckResult result) {
