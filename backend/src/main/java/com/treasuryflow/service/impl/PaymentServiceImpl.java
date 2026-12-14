@@ -18,6 +18,12 @@ import com.treasuryflow.enums.ReviewDecision;
 import com.treasuryflow.exception.ForbiddenOperationException;
 import com.treasuryflow.exception.IdempotencyKeyReusedException;
 import com.treasuryflow.exception.InvalidRequestException;
+import com.treasuryflow.exception.RiskCheckFailedException;
+import com.treasuryflow.repository.RiskCheckResultRepository;
+import com.treasuryflow.risk.RiskAssessment;
+import com.treasuryflow.risk.RiskCheck;
+import com.treasuryflow.risk.RiskContext;
+import com.treasuryflow.risk.RiskEngine;
 import com.treasuryflow.mapper.PaymentMapper;
 import com.treasuryflow.repository.BankAccountRepository;
 import com.treasuryflow.repository.PaymentRequestRepository;
@@ -29,14 +35,18 @@ import com.treasuryflow.service.PaymentService;
 import com.treasuryflow.statemachine.PaymentStateMachine;
 import com.treasuryflow.util.ReferenceNumbers;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -50,14 +60,17 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentRequestRepository paymentRepository;
     private final VendorRepository vendorRepository;
     private final BankAccountRepository bankAccountRepository;
+    private final RiskCheckResultRepository riskResultRepository;
     private final PaymentStateMachine stateMachine;
+    private final RiskEngine riskEngine;
     private final PaymentLookup lookup;
     private final PaymentMapper paymentMapper;
     private final AuditService auditService;
     private final Clock clock;
 
+    // A blocked attempt saves no payment, but its audit entry must still commit.
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = RiskCheckFailedException.class)
     public PaymentCreationResult create(CreatePaymentRequest request, String idempotencyKey,
                                         AuthenticatedUser requester) {
         validateIdempotencyKey(idempotencyKey);
@@ -70,11 +83,17 @@ public class PaymentServiceImpl implements PaymentService {
         User creator = lookup.loadActor(requester);
         Vendor vendor = findVendor(request.vendorId());
         BankAccount sourceAccount = findActiveAccount(request.sourceAccountId());
+        RiskAssessment assessment = riskEngine.assess(
+                new RiskContext(vendor, sourceAccount, request.amount(), clock.instant()));
+        if (assessment.isBlocked()) {
+            throw blocked(assessment, creator, vendor, request);
+        }
 
         PaymentRequest payment = paymentRepository.save(PaymentRequest.create(
                 vendor, sourceAccount, request.amount(), request.purpose().trim(), creator, idempotencyKey));
         payment.assignReferenceNo(ReferenceNumbers.payment(LocalDate.now(clock).getYear(), payment.getId()));
         stateMachine.recordCreation(payment, creator);
+        riskResultRepository.saveAll(assessment.toResults(payment));
 
         auditService.record(AuditEvent.forPayment(AuditAction.PAYMENT_CREATED, creator.getId(), payment.getId(),
                 Map.of("referenceNo", payment.getReferenceNo(),
@@ -83,13 +102,33 @@ public class PaymentServiceImpl implements PaymentService {
         return new PaymentCreationResult(lookup.toDetail(payment), true);
     }
 
+    private RiskCheckFailedException blocked(RiskAssessment assessment, User creator, Vendor vendor,
+                                             CreatePaymentRequest request) {
+        List<String> failedRules = assessment.blockingFailures().stream().map(RiskCheck::ruleCode).toList();
+        auditService.record(AuditEvent.forPayment(AuditAction.PAYMENT_BLOCKED, creator.getId(), null,
+                Map.of("failedRules", failedRules,
+                        "amount", request.amount(),
+                        "vendorId", vendor.getId())));
+        return new RiskCheckFailedException(assessment.blockingFailures());
+    }
+
     @Override
     @Transactional(readOnly = true)
     public PageResponse<PaymentSummaryResponse> list(PaymentFilter filter, Pageable pageable,
                                                      AuthenticatedUser viewer) {
-        return PageResponse.from(
-                paymentRepository.findAll(PaymentSpecifications.matching(filter, viewer), pageable),
-                paymentMapper::toSummary);
+        Page<PaymentRequest> page =
+                paymentRepository.findAll(PaymentSpecifications.matching(filter, viewer), pageable);
+        Set<Long> flagged = findFlagged(page);
+        return PageResponse.from(page,
+                payment -> paymentMapper.toSummary(payment, flagged.contains(payment.getId())));
+    }
+
+    private Set<Long> findFlagged(Page<PaymentRequest> page) {
+        if (page.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> ids = page.getContent().stream().map(PaymentRequest::getId).toList();
+        return new HashSet<>(riskResultRepository.findFlaggedPaymentIds(ids));
     }
 
     @Override

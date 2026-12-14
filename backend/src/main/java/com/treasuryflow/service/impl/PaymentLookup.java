@@ -10,6 +10,7 @@ import com.treasuryflow.exception.ResourceNotFoundException;
 import com.treasuryflow.mapper.PaymentMapper;
 import com.treasuryflow.repository.PaymentRequestRepository;
 import com.treasuryflow.repository.PaymentStatusHistoryRepository;
+import com.treasuryflow.repository.RiskCheckResultRepository;
 import com.treasuryflow.repository.UserRepository;
 import com.treasuryflow.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ class PaymentLookup {
 
     private final PaymentRequestRepository paymentRepository;
     private final PaymentStatusHistoryRepository historyRepository;
+    private final RiskCheckResultRepository riskResultRepository;
     private final UserRepository userRepository;
     private final PaymentMapper paymentMapper;
 
@@ -58,6 +60,7 @@ class PaymentLookup {
 
     PaymentDetailResponse toDetail(PaymentRequest payment) {
         return paymentMapper.toDetail(payment,
+                riskResultRepository.findByPaymentIdOrderByIdAsc(payment.getId()),
                 historyRepository.findByPaymentIdOrderByChangedAtAscIdAsc(payment.getId()));
     }
 }

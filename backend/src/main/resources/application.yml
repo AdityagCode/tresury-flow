@@ -46,3 +46,7 @@ app:
       secure: ${COOKIE_SECURE:false}
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+  business:
+    # Daily limits reset at midnight in this zone. Timestamps are still stored in UTC.
+    time-zone: ${BUSINESS_TIME_ZONE:Asia/Kolkata}

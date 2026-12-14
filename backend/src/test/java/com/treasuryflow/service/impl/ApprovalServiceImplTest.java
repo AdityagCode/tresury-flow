@@ -13,6 +13,7 @@ import com.treasuryflow.exception.ResourceNotFoundException;
 import com.treasuryflow.mapper.PaymentMapper;
 import com.treasuryflow.repository.PaymentRequestRepository;
 import com.treasuryflow.repository.PaymentStatusHistoryRepository;
+import com.treasuryflow.repository.RiskCheckResultRepository;
 import com.treasuryflow.repository.UserRepository;
 import com.treasuryflow.security.AuthenticatedUser;
 import com.treasuryflow.service.AuditService;
@@ -52,6 +53,8 @@ class ApprovalServiceImplTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private RiskCheckResultRepository riskResultRepository;
+    @Mock
     private AuditService auditService;
 
     private ApprovalServiceImpl approvalService;
@@ -64,7 +67,8 @@ class ApprovalServiceImplTest {
     @BeforeEach
     void setUp() {
         PaymentStateMachine stateMachine = new PaymentStateMachine(historyRepository);
-        PaymentLookup lookup = new PaymentLookup(paymentRepository, historyRepository, userRepository,
+        PaymentLookup lookup = new PaymentLookup(paymentRepository, historyRepository, riskResultRepository,
+                userRepository,
                 new PaymentMapper());
         approvalService = new ApprovalServiceImpl(stateMachine, lookup, auditService);
 

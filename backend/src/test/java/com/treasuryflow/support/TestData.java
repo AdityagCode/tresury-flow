@@ -3,14 +3,19 @@ package com.treasuryflow.support;
 import com.treasuryflow.config.SecurityProperties;
 import com.treasuryflow.entity.BankAccount;
 import com.treasuryflow.entity.PaymentRequest;
+import com.treasuryflow.entity.RiskRuleConfig;
 import com.treasuryflow.entity.User;
 import com.treasuryflow.entity.Vendor;
+import com.treasuryflow.enums.RiskAction;
 import com.treasuryflow.enums.Role;
+import org.springframework.beans.BeanUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Shared builders for unit tests. */
 public final class TestData {
@@ -59,6 +64,18 @@ public final class TestData {
                 new BigDecimal("2500000.00"), new BigDecimal("1000000.00"));
         ReflectionTestUtils.setField(account, "id", id);
         return account;
+    }
+
+    /** A risk rule configuration row, as if loaded from the database. */
+    public static RiskRuleConfig riskRule(long id, String code, RiskAction action, boolean enabled,
+                                          Map<String, Object> params) {
+        RiskRuleConfig rule = BeanUtils.instantiateClass(RiskRuleConfig.class);
+        ReflectionTestUtils.setField(rule, "id", id);
+        ReflectionTestUtils.setField(rule, "code", code);
+        rule.setAction(action);
+        rule.setEnabled(enabled);
+        rule.setParams(new HashMap<>(params));
+        return rule;
     }
 
     /** A saved payment in PENDING_REVIEW, as if loaded from the database. */

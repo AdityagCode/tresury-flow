@@ -26,21 +26,19 @@ public interface PaymentRequestRepository
 
     Optional<PaymentRequest> findByCreatedByIdAndIdempotencyKey(Long createdById, String idempotencyKey);
 
-    /** Used by the duplicate risk rule: same vendor and amount since a point in time. */
+    /** Used by the duplicate risk rule: same vendor and amount, in one of the given statuses, since a time. */
     @Query("""
             select case when count(p) > 0 then true else false end
             from PaymentRequest p
             where p.vendor.id = :vendorId
               and p.amount = :amount
               and p.createdAt >= :since
-              and p.status not in :ignoredStatuses
-              and (:excludeId is null or p.id <> :excludeId)
+              and p.status in :statuses
             """)
     boolean existsSimilarSince(@Param("vendorId") Long vendorId,
                                @Param("amount") BigDecimal amount,
                                @Param("since") LocalDateTime since,
-                               @Param("ignoredStatuses") Collection<PaymentStatus> ignoredStatuses,
-                               @Param("excludeId") Long excludeId);
+                               @Param("statuses") Collection<PaymentStatus> statuses);
 
     /** Used by the daily limit rule: total committed from an account in a time range. */
     @Query("""

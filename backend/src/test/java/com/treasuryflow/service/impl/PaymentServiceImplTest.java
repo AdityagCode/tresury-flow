@@ -1,5 +1,6 @@
 package com.treasuryflow.service.impl;
 
+import com.treasuryflow.dto.AuditEvent;
 import com.treasuryflow.dto.PaymentCreationResult;
 import com.treasuryflow.dto.request.CreatePaymentRequest;
 import com.treasuryflow.dto.request.ReviewPaymentRequest;
@@ -7,8 +8,11 @@ import com.treasuryflow.dto.response.PaymentDetailResponse;
 import com.treasuryflow.entity.BankAccount;
 import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.entity.PaymentStatusHistory;
+import com.treasuryflow.entity.RiskCheckResult;
 import com.treasuryflow.entity.User;
+import com.treasuryflow.enums.AuditAction;
 import com.treasuryflow.enums.PaymentStatus;
+import com.treasuryflow.enums.RiskAction;
 import com.treasuryflow.enums.ReviewDecision;
 import com.treasuryflow.enums.Role;
 import com.treasuryflow.exception.ConflictException;
@@ -16,6 +20,11 @@ import com.treasuryflow.exception.ForbiddenOperationException;
 import com.treasuryflow.exception.IdempotencyKeyReusedException;
 import com.treasuryflow.exception.InvalidRequestException;
 import com.treasuryflow.exception.ResourceNotFoundException;
+import com.treasuryflow.exception.RiskCheckFailedException;
+import com.treasuryflow.repository.RiskCheckResultRepository;
+import com.treasuryflow.risk.RiskAssessment;
+import com.treasuryflow.risk.RiskCheck;
+import com.treasuryflow.risk.RiskEngine;
 import com.treasuryflow.mapper.PaymentMapper;
 import com.treasuryflow.repository.BankAccountRepository;
 import com.treasuryflow.repository.PaymentRequestRepository;
@@ -47,6 +56,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -72,6 +82,10 @@ class PaymentServiceImplTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private RiskCheckResultRepository riskResultRepository;
+    @Mock
+    private RiskEngine riskEngine;
+    @Mock
     private AuditService auditService;
 
     private PaymentServiceImpl paymentService;
@@ -83,10 +97,14 @@ class PaymentServiceImplTest {
     @BeforeEach
     void setUp() {
         PaymentMapper mapper = new PaymentMapper();
-        PaymentLookup lookup = new PaymentLookup(paymentRepository, historyRepository, userRepository, mapper);
+        PaymentLookup lookup = new PaymentLookup(paymentRepository, historyRepository, riskResultRepository,
+                userRepository, mapper);
         paymentService = new PaymentServiceImpl(paymentRepository, vendorRepository, bankAccountRepository,
-                new PaymentStateMachine(historyRepository), lookup, mapper, auditService, CLOCK);
+                riskResultRepository, new PaymentStateMachine(historyRepository), riskEngine, lookup, mapper,
+                auditService, CLOCK);
 
+        when(riskEngine.assess(any())).thenReturn(new RiskAssessment(List.of(
+                new RiskCheck("BLOCKLIST", RiskAction.BLOCK, true, "Vendor is not blocklisted"))));
         when(historyRepository.findByPaymentIdOrderByChangedAtAscIdAsc(any())).thenReturn(List.of());
         for (User user : List.of(employee, otherEmployee, financeManager)) {
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
@@ -168,6 +186,42 @@ class PaymentServiceImplTest {
             assertThatThrownBy(() -> paymentService.create(request, KEY, principal(employee)))
                     .isInstanceOf(InvalidRequestException.class)
                     .hasMessage("Vendor 4 does not exist");
+        }
+
+        @Test
+        void failedBlockRuleRefusesThePaymentAndSavesNothing() {
+            when(riskEngine.assess(any())).thenReturn(new RiskAssessment(List.of(
+                    new RiskCheck("BLOCKLIST", RiskAction.BLOCK, false, "Vendor X is blocklisted"),
+                    new RiskCheck("DUPLICATE", RiskAction.FLAG, false, "Possible duplicate"))));
+
+            assertThatThrownBy(() -> paymentService.create(request, KEY, principal(employee)))
+                    .isInstanceOfSatisfying(RiskCheckFailedException.class, ex -> {
+                        assertThat(ex.getDetails()).extracting(RiskCheck::ruleCode).containsExactly("BLOCKLIST");
+                        assertThat(ex.getMessage()).contains("Vendor X is blocklisted");
+                    });
+
+            verify(paymentRepository, never()).save(any());
+            verify(riskResultRepository, never()).saveAll(any());
+            ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
+            verify(auditService).record(audit.capture());
+            assertThat(audit.getValue().action()).isEqualTo(AuditAction.PAYMENT_BLOCKED);
+        }
+
+        @Test
+        void failedFlagRuleStillCreatesThePaymentAndKeepsTheResults() {
+            when(riskEngine.assess(any())).thenReturn(new RiskAssessment(List.of(
+                    new RiskCheck("BLOCKLIST", RiskAction.BLOCK, true, "Vendor is not blocklisted"),
+                    new RiskCheck("DUPLICATE", RiskAction.FLAG, false, "Possible duplicate"))));
+
+            PaymentCreationResult result = paymentService.create(request, KEY, principal(employee));
+
+            assertThat(result.created()).isTrue();
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<List<RiskCheckResult>> saved = ArgumentCaptor.forClass(List.class);
+            verify(riskResultRepository).saveAll(saved.capture());
+            assertThat(saved.getValue())
+                    .extracting(RiskCheckResult::getRuleCode, RiskCheckResult::isPassed)
+                    .containsExactly(tuple("BLOCKLIST", true), tuple("DUPLICATE", false));
         }
 
         @Test

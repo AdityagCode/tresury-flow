@@ -45,6 +45,7 @@ On first start, the `treasuryflow` database is created and Flyway applies
 | `JWT_SECRET`  | empty: a random key per start (dev only); use 32+ characters elsewhere |
 | `COOKIE_SECURE` | `false`; set `true` behind HTTPS            |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173`              |
+| `BUSINESS_TIME_ZONE` | `Asia/Kolkata`; daily limits reset at midnight here |
 
 ## Authentication
 
@@ -65,7 +66,7 @@ account for 15 minutes.
 |--------|------|-----|-------|
 | POST | `/api/payments` | Employee | header `Idempotency-Key` (8–64 chars, a UUID works); 201 new, 200 replay, 422 key reused with different details |
 | GET  | `/api/payments` | all, scoped | `?status=&vendorId=&from=&to=&page=&size=&sort=` |
-| GET  | `/api/payments/{id}` | all, scoped | includes the status timeline |
+| GET  | `/api/payments/{id}` | all, scoped | includes the risk check results and the status timeline |
 | POST | `/api/payments/{id}/cancel` | Employee (owner) | only while `PENDING_REVIEW` |
 | POST | `/api/payments/{id}/review` | Finance Manager | `{decision: FORWARD \| REJECT, remarks}`; remarks required to reject |
 | POST | `/api/payments/{id}/approve` | Approver | not own or reviewed request; amount within approval limit |
@@ -75,6 +76,26 @@ account for 15 minutes.
 
 Visibility: employees see their own requests; approvers see requests awaiting approval and
 any they acted on; Admin and Finance Manager see all. Anything else answers 404.
+
+## Risk checks
+
+Every new payment runs the enabled rules before it is saved:
+
+| Code | Checks | Default |
+|------|--------|---------|
+| `INSUFFICIENT_BALANCE` | the amount fits the account's available balance (balance minus reserved funds) | BLOCK |
+| `DAILY_LIMIT` | today's active payments from the account plus this one stay within its daily limit | BLOCK |
+| `BLOCKLIST` | the vendor is not blocklisted | BLOCK |
+| `DUPLICATE` | no other active payment to the vendor for the same amount within `windowHours` (24) | FLAG |
+
+A failed BLOCK rule refuses the payment with 422 and lists the failures in `details`; the
+attempt is audited but nothing is saved. A failed FLAG rule lets the payment through; the
+result is stored with it, shown on the detail, and the list marks it `flagged`.
+
+| Method | Path | Who | Notes |
+|--------|------|-----|-------|
+| GET   | `/api/admin/risk-rules` | Admin | |
+| PATCH | `/api/admin/risk-rules/{id}` | Admin | any of `{enabled, action, params}`; params are checked by the rule |
 
 ## Demo logins
 

@@ -11,11 +11,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -35,6 +39,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiErrorResponse> handleBusiness(BusinessException ex, HttpServletRequest request) {
+        if (ex.getDetails() != null) {
+            return ResponseEntity.status(ex.getStatus()).body(ApiErrorResponse.withDetails(
+                    ex.getStatus(), ex.getMessage(), request.getRequestURI(), ex.getDetails()));
+        }
         return respond(ex.getStatus(), ex.getMessage(), request, null);
     }
 
@@ -94,6 +102,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleAccessDenied(AccessDeniedException ex,
                                                                HttpServletRequest request) {
         return respond(HttpStatus.FORBIDDEN, ACCESS_DENIED, request, null);
+    }
+
+    /** Unknown path (404), wrong HTTP method (405), unsupported content type (415). */
+    @ExceptionHandler({NoResourceFoundException.class, HttpRequestMethodNotSupportedException.class,
+            HttpMediaTypeNotSupportedException.class})
+    public ResponseEntity<ApiErrorResponse> handleRequestMismatch(Exception ex, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.valueOf(((ErrorResponse) ex).getStatusCode().value());
+        return respond(status, ex.getMessage(), request, null);
     }
 
     @ExceptionHandler(Exception.class)

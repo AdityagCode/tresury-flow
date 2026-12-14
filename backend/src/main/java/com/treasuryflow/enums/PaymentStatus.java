@@ -41,4 +41,12 @@ public enum PaymentStatus {
     public boolean isTerminal() {
         return allowedNextStatuses().isEmpty();
     }
+
+    /**
+     * Statuses of payments that are going ahead or have gone through: everything except
+     * REJECTED, CANCELLED and FAILED. These count towards daily limits and duplicate checks.
+     */
+    public static Set<PaymentStatus> activeStatuses() {
+        return EnumSet.of(PENDING_REVIEW, PENDING_APPROVAL, APPROVED, PROCESSING, COMPLETED);
+    }
 }

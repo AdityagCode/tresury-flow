@@ -3,10 +3,12 @@ package com.treasuryflow.mapper;
 import com.treasuryflow.dto.response.NamedRef;
 import com.treasuryflow.dto.response.PaymentDetailResponse;
 import com.treasuryflow.dto.response.PaymentSummaryResponse;
+import com.treasuryflow.dto.response.RiskCheckResponse;
 import com.treasuryflow.dto.response.StatusHistoryResponse;
 import com.treasuryflow.entity.BankAccount;
 import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.entity.PaymentStatusHistory;
+import com.treasuryflow.entity.RiskCheckResult;
 import com.treasuryflow.entity.User;
 import com.treasuryflow.entity.Vendor;
 import org.springframework.stereotype.Component;
@@ -18,7 +20,7 @@ import static com.treasuryflow.util.TimeConversions.toInstant;
 @Component
 public class PaymentMapper {
 
-    public PaymentSummaryResponse toSummary(PaymentRequest payment) {
+    public PaymentSummaryResponse toSummary(PaymentRequest payment, boolean flagged) {
         return new PaymentSummaryResponse(
                 payment.getId(),
                 payment.getReferenceNo(),
@@ -27,11 +29,13 @@ public class PaymentMapper {
                 payment.getAmount(),
                 payment.getSourceAccount().getCurrency(),
                 payment.getStatus(),
+                flagged,
                 payment.getCreatedBy().getFullName(),
                 toInstant(payment.getCreatedAt()));
     }
 
-    public PaymentDetailResponse toDetail(PaymentRequest payment, List<PaymentStatusHistory> history) {
+    public PaymentDetailResponse toDetail(PaymentRequest payment, List<RiskCheckResult> riskResults,
+                                          List<PaymentStatusHistory> history) {
         return new PaymentDetailResponse(
                 payment.getId(),
                 payment.getReferenceNo(),
@@ -47,7 +51,12 @@ public class PaymentMapper {
                 payment.getRejectionReason(),
                 toInstant(payment.getCreatedAt()),
                 toInstant(payment.getUpdatedAt()),
+                riskResults.stream().map(this::toRiskCheck).toList(),
                 history.stream().map(this::toHistory).toList());
+    }
+
+    private RiskCheckResponse toRiskCheck(RiskCheckResult result) {
+        return new RiskCheckResponse(result.getRuleCode(), result.getAction(), result.isPassed(), result.getMessage());
     }
 
     private StatusHistoryResponse toHistory(PaymentStatusHistory entry) {

@@ -16,4 +16,9 @@ public abstract class BusinessException extends RuntimeException {
         super(message);
         this.status = status;
     }
+
+    /** Extra structured information for the error body, or null when there is none. */
+    public Object getDetails() {
+        return null;
+    }
 }
