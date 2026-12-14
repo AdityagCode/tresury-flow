@@ -1,12 +1,19 @@
 package com.treasuryflow.exception;
 
+import lombok.Getter;
+import org.springframework.http.HttpStatus;
+
 /**
- * Base class for expected business-rule failures. The global exception handler
- * (added with the REST layer) maps each subclass to an HTTP status.
+ * Base class for expected business-rule failures. Each subclass picks its HTTP status,
+ * and {@link GlobalExceptionHandler} turns it into the standard error response.
  */
+@Getter
 public abstract class BusinessException extends RuntimeException {
 
-    protected BusinessException(String message) {
+    private final HttpStatus status;
+
+    protected BusinessException(HttpStatus status, String message) {
         super(message);
+        this.status = status;
     }
 }

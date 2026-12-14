@@ -42,6 +42,22 @@ On first start, the `treasuryflow` database is created and Flyway applies
 | `DB_USERNAME` | `root`                                        |
 | `DB_PASSWORD` | empty                                         |
 | `SERVER_PORT` | `8080`                                        |
+| `JWT_SECRET`  | empty: a random key per start (dev only); use 32+ characters elsewhere |
+| `COOKIE_SECURE` | `false`; set `true` behind HTTPS            |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173`              |
+
+## Authentication
+
+| Method | Path | Who | Notes |
+|--------|------|-----|-------|
+| POST | `/api/auth/login` | anyone | body `{email, password}`; returns a 15-minute access token, sets the refresh cookie |
+| POST | `/api/auth/refresh` | refresh cookie | rotates the refresh token; reusing an old one ends all the user's sessions |
+| POST | `/api/auth/logout` | refresh cookie | revokes the refresh token, clears the cookie |
+| GET  | `/api/auth/me` | logged in | the current user |
+| GET  | `/api/admin/users` | Admin | paged list, optional `?role=` filter |
+
+Send the access token as `Authorization: Bearer <token>`. Five wrong passwords lock an
+account for 15 minutes.
 
 ## Demo logins
 

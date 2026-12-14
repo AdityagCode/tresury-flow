@@ -19,6 +19,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Entity
@@ -57,11 +58,9 @@ public class User {
     @Column(nullable = false)
     private boolean active = true;
 
-    @Setter
     @Column(name = "failed_login_attempts", nullable = false)
     private int failedLoginAttempts;
 
-    @Setter
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
 
@@ -90,5 +89,26 @@ public class User {
 
     public boolean isLockedAt(LocalDateTime moment) {
         return lockedUntil != null && lockedUntil.isAfter(moment);
+    }
+
+    /**
+     * Counts a wrong password. Reaching {@code maxAttempts} locks the account for
+     * {@code lockDuration} and starts the count again.
+     *
+     * @return true if this attempt locked the account
+     */
+    public boolean registerFailedLogin(int maxAttempts, Duration lockDuration, LocalDateTime now) {
+        failedLoginAttempts++;
+        if (failedLoginAttempts < maxAttempts) {
+            return false;
+        }
+        lockedUntil = now.plus(lockDuration);
+        failedLoginAttempts = 0;
+        return true;
+    }
+
+    public void registerSuccessfulLogin() {
+        failedLoginAttempts = 0;
+        lockedUntil = null;
     }
 }

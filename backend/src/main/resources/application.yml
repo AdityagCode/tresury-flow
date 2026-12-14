@@ -28,3 +28,21 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+
+app:
+  security:
+    jwt:
+      # At least 32 characters. When empty, a random key is generated at startup
+      # (fine for local development; every restart then logs everyone out).
+      secret: ${JWT_SECRET:}
+      issuer: treasuryflow
+      access-token-ttl: 15m
+      refresh-token-ttl: 7d
+    login:
+      max-failed-attempts: 5
+      lock-duration: 15m
+    refresh-cookie:
+      # Set to true when the app is served over HTTPS.
+      secure: ${COOKIE_SECURE:false}
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
