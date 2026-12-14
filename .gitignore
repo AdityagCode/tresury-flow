@@ -1,0 +1,20 @@
+# Build output
+target/
+build/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Local secrets and overrides
+.env
+application-local.yml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Frontend (added in Phase 8)
+node_modules/
+dist/
