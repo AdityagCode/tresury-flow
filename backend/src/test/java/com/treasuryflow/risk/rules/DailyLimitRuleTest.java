@@ -6,6 +6,7 @@ import com.treasuryflow.repository.PaymentRequestRepository;
 import com.treasuryflow.risk.RiskContext;
 import com.treasuryflow.risk.RiskOutcome;
 import com.treasuryflow.support.TestData;
+import com.treasuryflow.util.BusinessCalendar;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -13,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -38,7 +40,8 @@ class DailyLimitRuleTest {
 
     @BeforeEach
     void setUp() {
-        rule = new DailyLimitRule(paymentRepository, new BusinessProperties(ZoneId.of("Asia/Kolkata")));
+        rule = new DailyLimitRule(paymentRepository,
+                new BusinessCalendar(new BusinessProperties(ZoneId.of("Asia/Kolkata")), Clock.systemUTC()));
     }
 
     @Test

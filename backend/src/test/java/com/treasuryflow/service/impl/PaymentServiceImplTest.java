@@ -1,5 +1,6 @@
 package com.treasuryflow.service.impl;
 
+import com.treasuryflow.config.BusinessProperties;
 import com.treasuryflow.dto.AuditEvent;
 import com.treasuryflow.dto.PaymentCreationResult;
 import com.treasuryflow.dto.request.CreatePaymentRequest;
@@ -35,6 +36,7 @@ import com.treasuryflow.repository.VendorRepository;
 import com.treasuryflow.security.AuthenticatedUser;
 import com.treasuryflow.service.AuditService;
 import com.treasuryflow.statemachine.PaymentStateMachine;
+import com.treasuryflow.util.BusinessCalendar;
 import com.treasuryflow.support.TestData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -51,6 +53,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -105,7 +108,8 @@ class PaymentServiceImplTest {
                 userRepository, mapper);
         paymentService = new PaymentServiceImpl(paymentRepository, vendorRepository, bankAccountRepository,
                 riskResultRepository, new PaymentStateMachine(historyRepository), riskEngine, lookup, mapper,
-                auditService, CLOCK);
+                auditService,
+                new BusinessCalendar(new BusinessProperties(ZoneId.of("Asia/Kolkata")), CLOCK), CLOCK);
 
         when(riskEngine.assess(any())).thenReturn(new RiskAssessment(List.of(
                 new RiskCheck("BLOCKLIST", RiskAction.BLOCK, true, "Vendor is not blocklisted"))));

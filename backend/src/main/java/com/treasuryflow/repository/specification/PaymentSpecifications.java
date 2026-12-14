@@ -5,11 +5,11 @@ import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.entity.PaymentStatusHistory;
 import com.treasuryflow.enums.PaymentStatus;
 import com.treasuryflow.security.AuthenticatedUser;
+import com.treasuryflow.util.UtcRange;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,8 +52,13 @@ public final class PaymentSpecifications {
         return (root, query, cb) -> cb.equal(root.get(ID), id);
     }
 
-    /** Visibility plus every filter that was given; absent filters are ignored. */
-    public static Specification<PaymentRequest> matching(PaymentFilter filter, AuthenticatedUser user) {
+    /**
+     * Visibility plus every filter that was given; absent filters are ignored.
+     *
+     * @param created the creation-time range, already converted from the filter's business dates
+     */
+    public static Specification<PaymentRequest> matching(PaymentFilter filter, UtcRange created,
+                                                         AuthenticatedUser user) {
         List<Specification<PaymentRequest>> conditions = new ArrayList<>();
         conditions.add(visibleTo(user));
         if (filter.status() != null) {
@@ -62,14 +67,7 @@ public final class PaymentSpecifications {
         if (filter.vendorId() != null) {
             conditions.add((root, query, cb) -> cb.equal(root.get("vendor").get(ID), filter.vendorId()));
         }
-        if (filter.from() != null) {
-            LocalDate from = filter.from();
-            conditions.add((root, query, cb) -> cb.greaterThanOrEqualTo(root.get(CREATED_AT), from.atStartOfDay()));
-        }
-        if (filter.to() != null) {
-            LocalDate dayAfterTo = filter.to().plusDays(1);
-            conditions.add((root, query, cb) -> cb.lessThan(root.get(CREATED_AT), dayAfterTo.atStartOfDay()));
-        }
+        RangeConditions.addRange(conditions, CREATED_AT, created);
         return Specification.allOf(conditions);
     }
 }

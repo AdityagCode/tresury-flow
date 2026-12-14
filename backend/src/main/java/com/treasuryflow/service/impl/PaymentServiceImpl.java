@@ -33,6 +33,8 @@ import com.treasuryflow.security.AuthenticatedUser;
 import com.treasuryflow.service.AuditService;
 import com.treasuryflow.service.PaymentService;
 import com.treasuryflow.statemachine.PaymentStateMachine;
+import com.treasuryflow.util.BusinessCalendar;
+import com.treasuryflow.util.UtcRange;
 import com.treasuryflow.util.ReferenceNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -66,6 +68,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentLookup lookup;
     private final PaymentMapper paymentMapper;
     private final AuditService auditService;
+    private final BusinessCalendar calendar;
     private final Clock clock;
 
     // A blocked attempt saves no payment, but its audit entry must still commit.
@@ -116,8 +119,9 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional(readOnly = true)
     public PageResponse<PaymentSummaryResponse> list(PaymentFilter filter, Pageable pageable,
                                                      AuthenticatedUser viewer) {
+        UtcRange created = calendar.between(filter.from(), filter.to());
         Page<PaymentRequest> page =
-                paymentRepository.findAll(PaymentSpecifications.matching(filter, viewer), pageable);
+                paymentRepository.findAll(PaymentSpecifications.matching(filter, created, viewer), pageable);
         Set<Long> flagged = findFlagged(page);
         return PageResponse.from(page,
                 payment -> paymentMapper.toSummary(payment, flagged.contains(payment.getId())));

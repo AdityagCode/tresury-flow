@@ -115,6 +115,17 @@ the bank reference. Every 30 seconds a recovery job retries payments left in `AP
 `PROCESSING` for more than 2 minutes (for example after a restart); processing is idempotent,
 so a retry never pays twice.
 
+## Audit log, transactions and dashboard
+
+| Method | Path | Who | Notes |
+|--------|------|-----|-------|
+| GET | `/api/audit-logs` | Admin, Finance Manager | `?userId=&action=&entityType=&entityId=&from=&to=`; newest first |
+| GET | `/api/transactions` | Admin, Finance Manager | `?accountId=&status=&from=&to=`; includes the balance after each debit |
+| GET | `/api/dashboard/summary` | Admin, Finance Manager, Approver | payments by status, flagged payments awaiting a decision, today's activity; account positions for Admin and Finance Manager only |
+
+Every `from`/`to` filter takes inclusive dates (`yyyy-MM-dd`) in the business time zone,
+and "today" on the dashboard is the business day there too.
+
 ## Demo logins
 
 Every demo user's password is `Password@123`.

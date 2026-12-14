@@ -2,6 +2,8 @@ package com.treasuryflow.repository;
 
 import com.treasuryflow.entity.PaymentRequest;
 import com.treasuryflow.enums.PaymentStatus;
+import com.treasuryflow.repository.projection.AccountTotal;
+import com.treasuryflow.repository.projection.StatusTotal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -26,6 +28,29 @@ public interface PaymentRequestRepository
     Page<PaymentRequest> findAll(Specification<PaymentRequest> spec, Pageable pageable);
 
     Optional<PaymentRequest> findByCreatedByIdAndIdempotencyKey(Long createdById, String idempotencyKey);
+
+    /** Dashboard: how many payments are in each status, and for how much. Statuses with none are absent. */
+    @Query("""
+            select new com.treasuryflow.repository.projection.StatusTotal(p.status, count(p), sum(p.amount))
+            from PaymentRequest p
+            group by p.status
+            """)
+    List<StatusTotal> totalsByStatus();
+
+    /** Dashboard: per account, the total of payments in the given statuses created in a time range. */
+    @Query("""
+            select new com.treasuryflow.repository.projection.AccountTotal(p.sourceAccount.id, sum(p.amount))
+            from PaymentRequest p
+            where p.createdAt >= :from and p.createdAt < :to
+              and p.status in :statuses
+            group by p.sourceAccount.id
+            """)
+    List<AccountTotal> totalsByAccountBetween(@Param("from") LocalDateTime from,
+                                             @Param("to") LocalDateTime to,
+                                             @Param("statuses") Collection<PaymentStatus> statuses);
+
+    @Query("select count(p) from PaymentRequest p where p.createdAt >= :from and p.createdAt < :to")
+    long countCreatedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     /** Used by the recovery job: payments in the given statuses that have not changed since {@code cutoff}. */
     @Query("select p.id from PaymentRequest p where p.status in :statuses and p.updatedAt < :cutoff order by p.id")
